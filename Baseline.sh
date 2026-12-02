@@ -487,6 +487,26 @@ function verify_configuration_file(){
     fi
 }
 
+#Warn about empty string values in the configuration file. They are not always an error, but they are often
+#left behind by MDM forms (such as the Jamf Pro JSON schema) when a field is left blank, and are hard to spot.
+function warn_empty_config_strings(){
+    local configXML line previousLine keyName
+    #Configuration profiles are delivered as binary plists, so convert to XML before searching
+    configXML=$(plutil -convert xml1 -o - "$BaselineConfig" 2> /dev/null) || return 0
+    while IFS= read -r line; do
+        if [[ "$line" == *"<string></string>"* ]]; then
+            if [[ "$previousLine" == *"<key>"*"</key>"* ]]; then
+                keyName="${previousLine#*<key>}"
+                keyName="${keyName%%</key>*}"
+                report_message "WARNING: Configuration file has an empty string value for key: $keyName"
+            else
+                report_message "WARNING: Configuration file has an empty string value in an array"
+            fi
+        fi
+        previousLine="$line"
+    done <<< "$configXML"
+}
+
 function build_installomator_array(){
     #Set an index internal to this function
     index=0
@@ -2002,6 +2022,7 @@ done
 #   Verify a Configuration File is in Place #
 #############################################
 verify_configuration_file
+warn_empty_config_strings
 check_silent_option
 initiate_tracker_file
 check_exit_condition
